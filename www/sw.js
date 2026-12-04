@@ -1,4 +1,4 @@
-const CACHE = 'liturgia-osm-v4.9.142-atalhos-do-oficio';
+const CACHE = 'liturgia-osm-v4.9.143-atalhos-do-oficio';
 const CORE = [
   "./media/emblema-osm.svg",
   "./media/ornamento-final.svg",
