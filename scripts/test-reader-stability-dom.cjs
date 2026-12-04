@@ -26,6 +26,19 @@ function env(file){const dom=new JSDOM(fs.readFileSync(path.join(root,file),'utf
  run('backFromHeader()');assert.equal(run('state.tab'),'hoje');
  assert.equal(doc.getElementById('headerBack').hidden,true);
  console.log('Anotações antigas removidas na primeira abertura; retorno do Ofício direto ao Início.');
+ // O Início oferece apenas as horas disponíveis no Próprio para a data exibida.
+ run('var originalTodayInfo=todayInfo, originalOpenServite=openServite, openedHomeOffice; openServite=view=>{openedHomeOffice=view;};');
+ for(const date of [{day:15,month:9,hasHours:true},{day:15,month:12,hasHours:false},{day:1,month:1,hasHours:false}]){
+  run(`todayInfo=()=>({day:${date.day},month:${date.month},weekday:'terça-feira'});render();`);
+  const shortcuts=[...doc.querySelectorAll('#view .office-hour-choice')];
+  assert.deepEqual(shortcuts.map(button=>button.querySelector('strong').textContent),date.hasHours?['Laudes','Vésperas']:[]);
+  for(const [index,button] of shortcuts.entries()){
+   run(button.getAttribute('onclick'));
+   const hour=['laudes','vesperas'][index];
+   assert.equal(run('openedHomeOffice'),`oficio:${run('officeRecordForSaint(findSaintForToday()).id')}:${hour}`);
+  }
+ }
+ run('todayInfo=originalTodayInfo;openServite=originalOpenServite;render();');
  // O menu de fonte não herda nem recolhe a navegação enquanto está aberto.
  w.document.body.classList.add('scroll-controls-hidden');run('openMainMenu()');assert.ok(!w.document.body.classList.contains('scroll-controls-hidden'));w.document.dispatchEvent(new w.WheelEvent('wheel',{deltaY:20,bubbles:true}));assert.ok(!w.document.body.classList.contains('scroll-controls-hidden'));run('adjustFont(.08)');assert.equal(w.OSMReaderScale.read(w.localStorage),1.08);run('closeMainMenu()');
  const frame=w.document.getElementById('serviteFrame');let child;
