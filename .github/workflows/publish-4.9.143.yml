@@ -1,0 +1,60 @@
+name: Publicar Liturgia OSM 4.9.143
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-4.9.143.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publicacao-liturgia-osm-4.9.143
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGNED_RUN: '47418431145'
+      SIGNED_COMMIT: fe2508dd73b95ce8ba49a441509b52cdb8d61f0a
+      APK_SHA256: 3c20a8f7087d8a9638b5889e6f6a47b3463bc412d372ce8b081b726422cbde0d
+    steps:
+      - name: Recuperar e conferir o APK assinado
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN" \
+            --jq '.status, .conclusion, .head_branch, .head_sha, .path, .head_repository.full_name' > run.txt
+          printf '%s\n' completed success feature/abrir-celebracao-android "$SIGNED_COMMIT" \
+            .github/workflows/build-signed-4.9.143.yml "$GITHUB_REPOSITORY" | diff - run.txt
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name Liturgia-OSM-4.9.143-assinado-para-validacao --dir pacote
+          cd pacote
+          sha256sum --check SHA256SUMS.txt
+          printf '%s  %s\n' "$APK_SHA256" Liturgia-OSM-4.9.143.apk | sha256sum --check
+
+      - name: Publicar a versão estável
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" refs/tags/v4.9.143 >/dev/null; then
+            echo "::error::A tag v4.9.143 já existe."
+            exit 1
+          fi
+          gh release create v4.9.143 pacote/Liturgia-OSM-4.9.143.apk pacote/SHA256SUMS.txt \
+            pacote/assinatura.txt pacote/identidade.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$SIGNED_COMMIT" --title 'Liturgia OSM 4.9.143' --latest --notes-file - <<'NOTAS'
+          A Liturgia OSM abre diretamente a ficha da celebração selecionada no aplicativo **Hoje na Família Servita 2.9.38**. A consulta ao santoral funciona offline.
+
+          O APK foi assinado com a chave permanente e pode ser instalado como atualização da 4.9.142.
+          NOTAS
+
+      - name: Conferir o download público
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 5 \
+            --output /tmp/Liturgia-OSM-4.9.143.apk \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v4.9.143/Liturgia-OSM-4.9.143.apk"
+          cmp pacote/Liturgia-OSM-4.9.143.apk /tmp/Liturgia-OSM-4.9.143.apk
