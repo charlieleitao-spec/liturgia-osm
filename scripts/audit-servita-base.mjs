@@ -42,10 +42,10 @@ assert.ok(Object.values(offices.celebracoes).filter(item => item.pdf_url).length
 const localPdfRecords = [...masses.celebrations, ...Object.values(offices.celebracoes), ...(offices.celebracoes_moveis || []), ...(offices.sabados_marianos_pdf || [])].filter(item => item.local_pdf_url);
 assert.equal(localPdfRecords.length, 63, 'As cópias locais dos 63 PDFs devem estar cadastradas.');
 for (const item of localPdfRecords) assert.ok(fs.existsSync(path.join(root, 'www', item.local_pdf_url.replace(/^\.\//, ''))), 'PDF local ausente: ' + item.local_pdf_url);
-assert.ok(Object.values(offices.celebracoes).filter(item => item.pdf_transcript).length >= 26, 'Os ofícios próprios devem incluir transcrições.');
+assert.ok(Object.values(offices.celebracoes).filter(item => item.local_pdf_url && item.material?.horas && !item.pdf_transcript).length === 26, 'Os 26 Ofícios com PDF devem usar as horas estruturadas.');
 assert.ok(offices.sabados_marianos_pdf.every(item => item.pdf_transcript), 'Os PDFs de Sábado Mariano devem incluir transcrições.');
 assert.ok(!variousPrayers.some(item => item.title === 'Bem-aventurada Virgem Maria ao Pé da Cruz'), 'O Ofício completo ao Pé da Cruz não deve aparecer duplicado em Orações.');
-assert.ok(offices.celebracoes_moveis?.some(item => item.title === 'Bem-aventurada Virgem Maria ao Pé da Cruz' && item.pdf_transcript), 'O Ofício ao Pé da Cruz deve permanecer em Liturgia das Horas.');
+assert.ok(offices.celebracoes_moveis?.some(item => item.title === 'Bem-aventurada Virgem Maria ao Pé da Cruz' && item.text && !item.pdf_transcript), 'O Ofício ao Pé da Cruz deve permanecer em Liturgia das Horas.');
 assert.equal(memory.schema_version, 2);
 assert.equal(memory.memory_dates?.length, 25);
 assert.ok(memory.celebrations?.length > 0 && memory.celebrations.length <= memory.memory_dates.length);
