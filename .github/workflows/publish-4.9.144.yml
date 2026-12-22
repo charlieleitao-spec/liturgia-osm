@@ -1,0 +1,62 @@
+name: Publicar Liturgia OSM 4.9.144
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-4.9.144.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publicacao-liturgia-osm-4.9.144
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SIGNED_RUN: '51151592537'
+      SIGNED_COMMIT: ace039f53ba2e0503321c3490439a7d663b10ed5
+      APK_SHA256: d52425d53ad9170e038d4438990fe911ad20aa4e4fcdcec45400e6e833711591
+    steps:
+      - name: Recuperar e conferir o APK assinado
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SIGNED_RUN" \
+            --jq '.status, .conclusion, .head_branch, .head_sha, .path, .head_repository.full_name' > run.txt
+          printf '%s\n' completed success fix/liturgia-osm-4.9.144 "$SIGNED_COMMIT" \
+            .github/workflows/build-signed-4.9.144.yml "$GITHUB_REPOSITORY" | diff - run.txt
+          gh run download "$SIGNED_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name Liturgia-OSM-4.9.144-assinado-para-validacao --dir pacote
+          cd pacote
+          sha256sum --check SHA256SUMS.txt
+          printf '%s  %s\n' "$APK_SHA256" Liturgia-OSM-4.9.144.apk | sha256sum --check
+
+      - name: Publicar a versão estável
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" refs/tags/v4.9.144 >/dev/null; then
+            echo "::error::A tag v4.9.144 já existe."
+            exit 1
+          fi
+          gh release create v4.9.144 pacote/Liturgia-OSM-4.9.144.apk pacote/SHA256SUMS.txt \
+            pacote/assinatura.txt pacote/identidade.txt --repo "$GITHUB_REPOSITORY" \
+            --target "$SIGNED_COMMIT" --title 'Liturgia OSM 4.9.144' --latest --notes-file - <<'NOTAS'
+          - Correções de transcrição no Santoral, nos Ofícios OSM e na busca.
+          - Leitura estruturada dos Ofícios, com preservação dos trechos próprios, das variantes e dos quatro Ofícios marianos de sábado.
+          - Cache offline atualizado e remoção de funções sem chamadas.
+
+          O APK assinado usa a mesma chave da 4.9.143 e foi validado no Samsung Galaxy A56.
+          NOTAS
+
+      - name: Conferir o download público
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 5 \
+            --output /tmp/Liturgia-OSM-4.9.144.apk \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v4.9.144/Liturgia-OSM-4.9.144.apk"
+          cmp pacote/Liturgia-OSM-4.9.144.apk /tmp/Liturgia-OSM-4.9.144.apk
