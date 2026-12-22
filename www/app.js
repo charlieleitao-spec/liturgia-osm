@@ -592,10 +592,10 @@ function officeHoursForSaint(s){
   const sourceKeys={invitatorio:'invitatorio',oficio:'oficio_leituras',laudes:'laudes',horaMedia:'hora_media',vesperas:'vesperas'};
   const present=OFFICE_HOURS.filter(([key])=>{
     const item=hours[sourceKeys[key]];
-    return !!(item&&(typeof item==='string'?item:item.texto||item.text));
+    return OSMPdf.officeParts(item).length>0;
   });
   if(present.length)return present;
-  return hours.textos_proprios?[['oficio','Textos próprios']]:[];
+  return OSMPdf.officeParts(hours.textos_proprios).length?[['oficio','Textos próprios']]:[];
 }
 function officeHourTextForSaint(s,key){
   const hours=officeRecordForSaint(s)?.material?.horas||{};
@@ -1122,7 +1122,7 @@ function movableOfficeBlocks(){
     const title=item.title||'Ofício próprio';
     const actualDate=movableOfficeDate(item);
     const subtitle=[item.rank,(item.date_label||'Data móvel')+(actualDate?' ('+actualDate+')':'')].filter(Boolean).join(' · ');
-    const content='<div class="liturgia-resource-content-title">Abrir Ofício completo</div><div class="hub-text">'+renderPrayer(item.text||'')+'</div>'+OSMPdf.officeResources(item);
+    const content=OSMPdf.officeResources(item);
     return liturgiaResourceRow(title,subtitle,content);
   }).join('');
   return '<div class="section-title">Ofícios próprios com data móvel</div><div class="card fade-in liturgia-resource-list">'+rows+'</div>';

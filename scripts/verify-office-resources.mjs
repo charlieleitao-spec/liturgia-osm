@@ -6,7 +6,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 const server=spawn('python3',['-m','http.server','8774','--directory','www'],{stdio:'ignore'});
 let browser;
 const results=[];
-const compact=value=>value.replace(/Copyright\s*© CURIA GENERALIZIA OSM, Piazza San Marcello, 5 – Roma/g,'').replace(/\s+/g,' ').trim();
+const compact=value=>value.replace(/\s+/g,' ').trim();
 try{
   browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true,args:['--no-sandbox']});
   const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -15,7 +15,12 @@ try{
   await mkdir('validation-layout',{recursive:true});
   await page.goto('http://127.0.0.1:8774/');
   await page.waitForFunction(()=>typeof santoralReady!=='undefined'&&santoralReady&&oficiosReady&&typeof OSMPdf?.officeResources==='function');
-  const offices=await page.evaluate(()=>SANTORAL.filter(s=>officeRecordForSaint(s)?.pdf_transcript).map(s=>({id:s._id,month:s.month,day:s.day,transcript:officeRecordForSaint(s).pdf_transcript,url:officeRecordForSaint(s).local_pdf_url})));
+  const offices=await page.evaluate(()=>SANTORAL.filter(s=>officeRecordForSaint(s)?.local_pdf_url).map(s=>{
+    const record=officeRecordForSaint(s);
+    const expected=document.createElement('div');
+    expected.innerHTML=OSMPdf.formatOfficeRecord(record);
+    return {id:s._id,month:s.month,day:s.day,text:expected.textContent,url:record.local_pdf_url};
+  }));
   assert.equal(offices.length,26);
   // The real entry point must retain every complete office exactly once.
   for(const office of offices){
@@ -23,7 +28,7 @@ try{
     assert.equal(await page.locator('.office-complete-resources').count(),1);
     assert.equal(await page.getByRole('link',{name:'Abrir PDF completo',exact:true}).count(),1);
     assert.equal(await page.locator('.office-pdf-link').getAttribute('href'),office.url);
-    assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(office.transcript));
+    assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(office.text));
   }
   const chosen=offices.find(s=>s.month===10&&s.day===25);
   assert.ok(chosen);
@@ -36,7 +41,7 @@ try{
     assert.ok(boxes.every(b=>b.width>=44&&b.height>=44),JSON.stringify({width,theme,scale,boxes}));
     await page.getByText('Ler texto completo do Ofício',{exact:true}).click();
     assert.equal(await page.locator('.office-transcript').getAttribute('open'),'');
-    assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(chosen.transcript));
+    assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(chosen.text));
     const textStyle=await page.locator('.office-transcript-text').evaluate(n=>({align:getComputedStyle(n).textAlign,size:parseFloat(getComputedStyle(n).fontSize),overflow:n.scrollWidth>n.clientWidth+1}));
     assert.equal(textStyle.align,'left');assert.ok(Math.abs(textStyle.size-20*scale)<.1);assert.equal(textStyle.overflow,false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -64,11 +69,19 @@ try{
       }
     }
   }
+  await page.evaluate(()=>openLiturgiaDetail('horas',3));
+  await page.getByText('Ler texto completo do Ofício',{exact:true}).click();
+  await page.getByText('Salmodia da edição em PDF — séries A, B e C',{exact:true}).click();
+  const psalmody=page.locator('.office-variant[open]');
+  assert.match(await psalmody.textContent(),/B\. Suas vidas estavam escondidas com Cristo em Deus/);
+  await page.evaluate(()=>openLiturgiaDetail('horas',26));
+  await page.getByText('Ler texto completo do Ofício',{exact:true}).click();
+  assert.match(await page.locator('.office-transcript-text').textContent(),/Leitura hagiográfica/);
   // Restore the selected office after the representative formatting samples.
   // Santoral and Liturgia must offer the same PDF and full text.
   await page.evaluate(id=>openSaintSection(id,'liturgia'),chosen.id);
   assert.equal(await page.locator('#hub-liturgia .office-complete-resources').count(),1);
-  assert.equal(compact(await page.locator('#hub-liturgia .office-transcript-text').textContent()),compact(chosen.transcript));
+  assert.equal(compact(await page.locator('#hub-liturgia .office-transcript-text').textContent()),compact(chosen.text));
   await page.evaluate(()=>{readerScale=1;applyPreferences();});
   const hours=await page.evaluate(id=>officeHoursForSaint(SANTORAL.find(s=>s._id===id)),chosen.id);
   // Every individual hour stays focused on its own text; closing returns to resources.
@@ -93,7 +106,7 @@ try{
   await standalone.goto(`http://127.0.0.1:8774/servite.html?view=oficio:${chosen.id}:laudes`);
   await standalone.locator('.hour-tab-content').waitFor();
   assert.equal(await standalone.locator('.office-pdf-link').count(),1);
-  assert.equal(compact(await standalone.locator('.office-transcript-text').textContent()),compact(chosen.transcript));
+  assert.equal(compact(await standalone.locator('.office-transcript-text').textContent()),compact(chosen.text));
   await standalone.close();
   // Reopen after an offline reload, then test the native dispatch of the actual new link.
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
@@ -102,7 +115,7 @@ try{
   await page.waitForFunction(()=>typeof santoralReady!=='undefined'&&santoralReady&&oficiosReady);
   await page.evaluate(id=>openLiturgiaDetail('horas',id),chosen.id);
   await page.getByText('Ler texto completo do Ofício',{exact:true}).click();
-  assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(chosen.transcript));
+  assert.equal(compact(await page.locator('.office-transcript-text').textContent()),compact(chosen.text));
   await page.evaluate(()=>{window.pdfCalls=[];window.Capacitor={isNativePlatform:()=>true,getPlatform:()=> 'android',Plugins:{LocalPdf:{open:async value=>window.pdfCalls.push(value)}}};});
   await page.getByRole('link',{name:'Abrir PDF completo',exact:true}).click();
   await page.waitForFunction(()=>pdfCalls.length===1);
@@ -110,5 +123,5 @@ try{
   assert.equal(call.path,chosen.url.replace(/^\.\//,''));assert.equal(call.page,1);
   assert.deepEqual(errors,[]);
   await writeFile('validation-layout/office-resources-report.json',JSON.stringify({offices:offices.length,hours:hours.length,results,offline:true,nativeDispatch:'simulated bridge',errors},null,2));
-  console.log('PASS: 26 complete office texts preserved; one PDF action; 320/390/768px, light/dark, 100/200%; Santoral, individual hours, standalone access, offline reload and native PDF dispatch.');
+  console.log('PASS: 26 structured offices preserved; one PDF action; 320/390/768px, light/dark, 100/200%; Santoral, individual hours, standalone access, offline reload and native PDF dispatch.');
 }finally{await browser?.close();server.kill();}

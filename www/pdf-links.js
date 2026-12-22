@@ -108,7 +108,7 @@
       if(/^(?:Salmo\s+\d|Cântico\s*\(|Série\s+[A-Z])/i.test(line)){
         flush();blocks.push('<h4 class="office-psalm-heading">'+escape(line)+'</h4>');mode='psalm';continue;
       }
-      if(/^(?:Ant\.|Antífona)\s*\d*/i.test(line)){flush();add(line,'antiphon');}
+      if(/^(?:Ant\.|Antífona)\s*\d*/i.test(line)||(kind==='antiphon'&&mode==='psalm'&&/^[ABC]\.\s/.test(line))){flush();add(line,'antiphon');}
       else if(/^(?:[VR][./]|[℣℟]\.?)\s*/.test(line)){flush();add(line,'response');}
       else if(/^(?:Escolhe-se|Salmos? do|Salmos? e antífonas|Salmo invitatório|Do Comum|Como no (?:Comum|Ordinário)|Ou:)/i.test(line)){
         flush();add(line,'instruction');
@@ -125,14 +125,52 @@
     }
     flush();for(const note of sourceNotes)blocks.push('<small class="office-source-note">'+escape(note)+'</small>');return blocks.join('\n');
   }
+  function officeParts(hour){
+    if(typeof hour==='string')return hour.trim()?[{text:hour}]:[];
+    if(!hour)return [];
+    const entries=[hour,...(hour.alternativas||[])];
+    const parts=entries.flatMap((item,index)=>{
+      const text=item?.texto||item?.text;
+      return typeof text==='string'&&text.trim()?[{title:item.titulo||item.title||(index?'Leitura alternativa':null),text}]:[];
+    });
+    if(hour.oracao?.trim())parts.push({title:'Oração',text:hour.oracao});
+    return parts;
+  }
+  function formatOfficeVariants(hour){
+    return (hour?.variantes||[]).map(({titulo,texto})=>
+      '<details class="office-variant"><summary class="btn-link">'+escape(titulo)+'</summary>'+formatOfficeText(texto)+'</details>'
+    ).join('\n');
+  }
+  function formatOfficeRecord(record){
+    const material=record?.material||record?.oficio;
+    if(!material?.horas)return formatOfficeText(record?.pdf_transcript||record?.text||'');
+    const {horas,apresentacao,credito}=material;
+    const vespers=officeParts(horas.vesperas);
+    const evening=vespers[0]?.text.match(/^(I Vésperas[^\n]*\n[\s\S]*?)\n(?=(?:II )?Vésperas[ \t]*\n)/i);
+    const firstVespers=evening?.[1]||'';
+    if(firstVespers)vespers[0].text=vespers[0].text.slice(evening[0].length);
+    const otherHours=Object.keys(horas).filter(key=>!['textos_proprios','invitatorio','oficio_leituras','laudes','hora_media','vesperas'].includes(key));
+    const order=['textos_proprios','invitatorio','oficio_leituras','laudes','hora_media','vesperas',...otherHours];
+    const sections=order.map(key=>{
+      const parts=key==='vesperas'?vespers:officeParts(horas[key]);
+      const body=parts.map(({title,text})=>{
+        const firstLine=text.trimStart().split('\n',1)[0];
+        const hasHeading=/^(?:I{1,2} )?(?:Vésperas|Laudes|Invitatório|Ofício das Leituras|Hora Média)\b/i.test(firstLine);
+        return formatOfficeText(title&&!hasHeading?title+'\n\n'+text:text);
+      }).join('\n');
+      return body+formatOfficeVariants(horas[key]);
+    });
+    return [formatOfficeText(apresentacao),formatOfficeText(firstVespers),...sections,formatOfficeText(credito)].filter(Boolean).join('\n');
+  }
   function officeResources(record){
     if(!record)return '';
     const url=record.local_pdf_url||record.pdf_url;
     const pdf=url?'<a class="btn-link office-pdf-link" href="'+escape(url)+'" target="_blank" rel="noopener">Abrir PDF completo</a>':'';
-    const transcript=record.pdf_transcript?'<details class="office-transcript"><summary class="btn-link">Ler texto completo do Ofício</summary><div class="hub-text office-transcript-text">'+formatOfficeText(record.pdf_transcript)+'</div></details>':'';
+    const reading=formatOfficeRecord(record);
+    const transcript=reading?'<details class="office-transcript"><summary class="btn-link">Ler texto completo do Ofício</summary><div class="hub-text office-transcript-text">'+reading+'</div></details>':'';
     return pdf||transcript?'<div class="office-complete-resources">'+pdf+transcript+'</div>':'';
   }
-  root.OSMPdf={resolve,officeResources,formatOfficeText,formatIntercessions};
+  root.OSMPdf={resolve,officeResources,formatOfficeText,formatOfficeRecord,formatOfficeVariants,officeParts,formatIntercessions};
   if(typeof module!=='undefined')module.exports=root.OSMPdf;
   if(!root.document)return;
   const capacitor=()=>root.Capacitor||(root.parent!==root?root.parent.Capacitor:null);

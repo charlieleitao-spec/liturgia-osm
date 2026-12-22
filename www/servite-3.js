@@ -382,30 +382,14 @@ function insertCanticleAfterAntiphon(text, canticleText){
 function wrapSection(text){ return text ? [{label:null,text}] : []; }
 
 function renderOficioTabs(oficioData){
-  let buckets;
-  if(oficioData && typeof oficioData==='object' && oficioData.horas){
-    const h=oficioData.horas;
-    const wrap=(value,label=null)=>{
-      if(!value)return [];
-      if(typeof value==='string')return value.trim()?[{label,text:value}]:[];
-      const entries=[value,...(Array.isArray(value.alternativas)?value.alternativas:[])];
-      const parts=entries.filter(item=>item&&typeof item==='object'&&(item.texto||item.text)).map((item,index)=>({
-        label:item.titulo||item.title||(index===0?label:'Leitura alternativa'),
-        text:item.texto||item.text
-      }));
-      if(typeof value.oracao==='string'&&value.oracao.trim())parts.push({label:'Oração',text:value.oracao});
-      return parts;
-    };
-    buckets={
-      invitatorio:wrap(h.invitatorio),
-      oficio:[...wrap(h.oficio_leituras),...wrap(h.textos_proprios)],
-      laudes:wrap(h.laudes),
-      horaMedia:wrap(h.hora_media),
-      vesperas:wrap(h.vesperas)
-    };
-  }else{
-    buckets = splitOficioByHour(String(oficioData||''));
-  }
+  const hours=oficioData?.horas;
+  const buckets=hours?{
+    invitatorio:OSMPdf.officeParts(hours.invitatorio),
+    oficio:[...OSMPdf.officeParts(hours.oficio_leituras),...OSMPdf.officeParts(hours.textos_proprios)],
+    laudes:OSMPdf.officeParts(hours.laudes),
+    horaMedia:OSMPdf.officeParts(hours.hora_media),
+    vesperas:OSMPdf.officeParts(hours.vesperas)
+  }:splitOficioByHour(String(oficioData||''));
   const order = [
     { key:'invitatorio', title:ptText('hourInvitatorio') },
     { key:'oficio', title:ptText('hourOficio') },
@@ -426,12 +410,14 @@ function renderOficioTabs(oficioData){
   const body = segs.map(s => {
     const txt = active.key === 'invitatorio' ? `${s.text}\n\n${INVITATORIO_SALMO}` : (canticleText ? insertCanticleAfterAntiphon(s.text, canticleText) : s.text);
     const sourceHasHour=/^(?:[IV]+\s+)?(?:Laudes|Vésperas|Hora Média|Ofício das Leituras|Invitatório)$/i.test(txt.trim().split('\n')[0].trim());
-    return `${sourceHasHour?'':'<div class="liturgical-hour-heading">'+escapeHtml(s.label || active.title)+'</div>'}<div>${renderLiturgicalHourContent(txt)}</div>`;
+    return `${sourceHasHour?'':'<div class="liturgical-hour-heading">'+escapeHtml(s.title || s.label || active.title)+'</div>'}<div>${renderLiturgicalHourContent(txt)}</div>`;
   }).join('<div class="hour-divider"></div>');
+  const sourceKeys={invitatorio:'invitatorio',oficio:'oficio_leituras',laudes:'laudes',horaMedia:'hora_media',vesperas:'vesperas'};
+  const variants=OSMPdf.formatOfficeVariants(hours?.[sourceKeys[active.key]]);
   const finalAntifona = active.key === 'vesperas' ? renderFinalAntifonaBlock() : '';
   return `
     <div class="hour-tabs office-hours-tabs" role="group" aria-label="Escolher hora litúrgica">${tabs}</div>
-    <div class="hour-tab-content fade-in ${active.key==='invitatorio'?'invitatorio-content':active.key==='oficio'?'oficio-leituras-content':active.key==='laudes'?'laudes-content':active.key==='horaMedia'?'hora-media-content':active.key==='vesperas'?'vesperas-content':''}">${body}${finalAntifona}</div>
+    <div class="hour-tab-content fade-in ${active.key==='invitatorio'?'invitatorio-content':active.key==='oficio'?'oficio-leituras-content':active.key==='laudes'?'laudes-content':active.key==='horaMedia'?'hora-media-content':active.key==='vesperas'?'vesperas-content':''}">${body}${variants}${finalAntifona}</div>
   `;
 }
 

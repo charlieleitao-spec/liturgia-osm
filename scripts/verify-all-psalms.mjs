@@ -17,7 +17,16 @@ try{
   const results=[];
   for(const item of fields){
    files[item.file]??=await (await fetch('./data/'+item.file)).json();
-   const source=item.path.reduce((v,k)=>v[k],files[item.file]);
+   const keys=item.path.slice(0,-1);
+   const record=keys.reduce((value,key)=>value[key],files[item.file]);
+   const field=item.path.at(-1);
+   const source=record[field]??(field==='pdf_transcript'
+    ? record.text??Object.values(record.material.horas).flatMap(hour=>[
+      ...OSMPdf.officeParts(hour).map(part=>part.text),
+      ...(hour.variantes||[]).map(variant=>variant.texto)
+    ]).join('\n\n')
+    : undefined);
+   if(typeof source!=='string')throw Error('Fonte do salmo ausente: '+item.path.join('/'));
    const node=document.createElement('div');node.innerHTML=renderPrayer(source);
    const expected=(source.match(/^[ \t]*Salmo\s+\d+\b/gim)||[]).length;
    if(node.querySelectorAll('.liturgical-psalm-heading').length!==expected)throw Error('Título não reconhecido: '+item.file+'/'+item.path.join('/'));
@@ -63,7 +72,7 @@ try{
    if(kind==='memory')html='<div class="liturgical-reading prayer-block">'+renderPrayer('Salmo 111\n\n'+MEMORIA_LITURGICA.common.salmo)+'</div>';
    else if(kind==='mass'){
     const c=MISSAS_OSM.celebrations.find(x=>x.pdf_file==='villa.pdf');const s=c.sections.find(x=>/^Salmo/.test(x.heading));html=properMassTextHtml(s.heading,s.text);
-   }else html='<div class="office-transcript-text">'+OSMPdf.formatOfficeText(OFICIOS_OSM.celebracoes['09-15'].pdf_transcript)+'</div>';
+   }else html='<div class="office-transcript-text">'+OSMPdf.formatOfficeRecord(OFICIOS_OSM.celebracoes['09-15'])+'</div>';
    document.querySelector('#view').innerHTML=html;
   },kind);
   if(kind==='office')await page.locator('.office-psalm-stanza').first().scrollIntoViewIfNeeded();else await page.evaluate(()=>scrollTo(0,0));

@@ -66,7 +66,7 @@ const extraBlocks=app.slice(resourceMovableStart,resourceBlocksEnd);
 assert.equal((extraBlocks.match(/liturgiaResourceRow\(/g)||[]).length,3,'Os formulários marianos também usam as linhas recolhíveis comuns.');
 assert.match(extraBlocks,/function marianSaturdayCommonForms/);
 assert.match(extraBlocks,/SANTA MARIA DAS AMÉRICAS/);
-assert.match(extraBlocks,/Abrir Ofício completo/);
+assert.match(extraBlocks,/OSMPdf\.officeResources\(item\)/);
 assert.match(extraBlocks,/Ler texto completo/);
 assert.match(extraBlocks,/Ler texto completo/);
 assert.match(css,/\.liturgia-resource-list\{/);
