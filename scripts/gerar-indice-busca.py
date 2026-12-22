@@ -6,6 +6,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from office_transcription import correct_office_transcription
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'www/data'
 records = []
@@ -84,6 +86,8 @@ for document in catalog['documents']:
 for relative, path in sorted(pdfs.items()):
     output = subprocess.run(['pdftotext', '-layout', str(path), '-'], check=True, capture_output=True).stdout.decode('utf-8')
     for page, body in enumerate(output.split('\f'), 1):
+        if relative.startswith('data/pdfs/oficios/'):
+            body = correct_office_transcription(body)
         if not body.strip():
             continue
         heading = ' '.join(body.strip().splitlines()[0].split())

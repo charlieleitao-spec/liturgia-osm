@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import re
 
+from office_transcription import correct_office_transcription
+
 DATA = Path(__file__).resolve().parents[1] / 'www/data'
 MONTHS = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split()
 TEXT_FIELDS = {'bio', 'prayer', 'texto', 'text', 'pdf_transcript', 'breve_vida',
@@ -92,6 +94,8 @@ def revise_fields(value, path, changes, review, field=None):
         return value
     if field in TEXT_FIELDS or '\n' in value:
         corrected = normalize_text(value)
+        if path.startswith(('santoral.json/', 'oficios-osm.json/')):
+            corrected = correct_office_transcription(corrected)
         if path in ('oficios-osm.json/celebracoes/08-28/material/horas/oficio_leituras/texto',
                     'oficios-osm.json/celebracoes/08-28/pdf_transcript'):
             corrected = corrected.replace('aos outros. * .Nisto conhecerão', 'aos outros. * Nisto conhecerão')
