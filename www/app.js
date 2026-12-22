@@ -366,7 +366,7 @@ function dailyPrayerSuggestion(date=new Date()){
 }
 
 // ===================== state =====================
-const APP_VERSION = '4.9.143';
+const APP_VERSION = '4.9.144';
 const storedTab = localStorage.getItem('osmLastTab');
 const validTabs = ['hoje','calendario','santoral','oracoes','biblioteca','sobre'];
 const dailySuggestion = dailyPrayerSuggestion();
@@ -482,34 +482,9 @@ function closeDevo(){
 }
 
 
-function formatLiturgicalDate(date=new Date()){
-  return date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-}
 function dailyOSMInfo(date=new Date()){
   const matches=SANTORAL.filter(x=>x.day===date.getDate() && x.month===date.getMonth()+1);
   return {date, matches, prayer:dailyPrayerSuggestion(date)};
-}
-function dailyOSMCard(){
-  const d=dailyOSMInfo();
-  const feast=d.matches[0];
-  if(feast){
-    return `<div class="daily-panel fade-in">
-      <div class="daily-kicker">Liturgia OSM do dia</div>
-      <h3>${escapeHtml(feast.title)}</h3>
-      <div class="daily-meta">${escapeHtml(feast.date)} · ${escapeHtml(feast.rank||'Celebração própria')}</div>
-      <div class="daily-actions">
-        <button onclick="openDetail(${feast._id})">Abrir celebração</button>
-        <button onclick="shareSaint(${feast._id})">Partilhar</button>
-      </div>
-    </div>`;
-  }
-  const next=findNextSaint();
-  return `<div class="daily-panel fade-in">
-    <div class="daily-kicker">Liturgia OSM do dia</div>
-    <h3>Dia sem celebração própria OSM</h3>
-    <div class="daily-meta">Consulte o calendário litúrgico local para a celebração universal do dia. A próxima memória própria cadastrada é ${escapeHtml(next.title)}, em ${escapeHtml(next.date)}.</div>
-    <div class="daily-actions"><button onclick="setTab('calendario')">Abrir calendário OSM</button></div>
-  </div>`;
 }
 
 // ===================== views =====================
@@ -974,41 +949,12 @@ function openExternalLink(event, url){
 
 let MEMORIA_LITURGICA={};
 let memoriaSelectedDate=null;
-function setPrayerSection(section){
-  state.prayerSection=section;
-  state.devo=null; state.devoSub=null; memoriaSelectedDate=null;
-  render(); window.scrollTo(0,0);
-}
 function openMemoriaLiturgica(date){
   state.prayerSection='memoria'; state.devo=null; state.devoSub=null;
   memoriaSelectedDate=date; render(); window.scrollTo(0,0);
 }
 function closeMemoriaLiturgica(){
   memoriaSelectedDate=null; render(); window.scrollTo(0,0);
-}
-function viewMemoriaLiturgica(){
-  const data=MEMORIA_LITURGICA;
-  if(!Array.isArray(data.memory_dates)) return '<div class="empty-state">Carregando a Memória Litúrgica…</div>'; 
-  if(memoriaSelectedDate){
-    const item=data.celebrations.find(x=>x.date===memoriaSelectedDate);
-    const saint=SANTORAL.find(s=>String(s.month).padStart(2,'0')+'-'+String(s.day).padStart(2,'0')===memoriaSelectedDate);
-    if(!data.memory_dates.includes(memoriaSelectedDate)||!saint) return '<div class="empty-state">Não há Memória Litúrgica cadastrada para esta celebração.</div>';
-    const heading=saint.title,life=item?.breve_vida||item?.apresentacao||'',prayer=item?.oracao_propria||saint.prayer||'';
-    const textBlock=(title,text)=>text?`<div class="section-title">${title}</div><div class="card fade-in"><div class="prayer-block" style="white-space:pre-wrap;">${/^(?:Hino|Salmo)/i.test(title)?renderPrayer(title+'\n\n'+text).replace(/^<h4[^>]*>[^<]*<\/h4>/,''):renderPrayer(text)}</div></div>`:'';
-    const commonSource=`<p class="reader-note">Fonte dos textos comuns: ${escapeHtml(data.source)}.</p>`;
-    const prayerSource=item?.oracao_propria?'Livro de Oração dos Servos de Maria, seção Memória Litúrgica.':'Santoral da Ordem.';
-    return `<div class="detail-header fade-in"><h2>${escapeHtml(heading)}</h2><div class="date-line">${escapeHtml(saint.date)}</div></div>
-      ${textBlock('Hino',data.common.hino)}${textBlock('Antífona',data.common.antifona)}${textBlock('Salmo 111',data.common.salmo)}
-      ${commonSource}${(item?.source_note||data.editorial_notes?.[memoriaSelectedDate])?`<p class="reader-note">Nota da fonte: ${escapeHtml(item?.source_note||data.editorial_notes[memoriaSelectedDate])}</p>`:''}${textBlock(item?.breve_vida?'Breve vida':'Apresentação',life)}
-      ${textBlock('Oração própria',prayer)}<p class="reader-note">Fonte da oração: ${escapeHtml(prayerSource)}</p>`;
-  }
-  const rows=data.memory_dates.map(date=>{
-    const saint=SANTORAL.find(s=>String(s.month).padStart(2,'0')+'-'+String(s.day).padStart(2,'0')===date);
-    return saint?`<div class="saint-row" onclick="openMemoriaLiturgica('${date}')"><div class="daynum">${saint.day}</div><div class="rowtext"><div class="rowtitle">${escapeHtml(saint.title)}</div><div class="rowrank">${escapeHtml(saint.date)} · Livro de Oração</div></div><div class="chev">›</div></div>`:'';
-  }).join('');
-  return `<div class="section-title">Memória Litúrgica</div>
-    <p class="reader-note">Roteiro próprio do Livro de Oração dos Servos de Maria: hino, antífona, salmo, breve vida e oração própria.</p>
-    <div class="card fade-in" style="padding:6px 16px;">${rows}</div>`;
 }
 function viewVida(){
   if(state.detailId!==null) return viewSantoral();
@@ -1437,13 +1383,6 @@ function openSaint(id){
 function celebrationOrder(){
   return [...SANTORAL].sort((a,b)=>(a.month-b.month)||(a.day-b.day)||String(a.title).localeCompare(String(b.title),'pt-BR'));
 }
-function adjacentCelebration(id,delta){
-  const ordered=celebrationOrder();
-  const i=ordered.findIndex(x=>x._id===id);
-  if(i<0) return null;
-  const j=i+delta;
-  return (j>=0&&j<ordered.length)?ordered[j]:null;
-}
 function viewSaintDetail(id){
   let h=viewDetail(id);
   h=h.replace('<div class="detail-header fade-in">',`<div class="detail-header fade-in" style="position:relative;">${favButton('saint',id)}`);
@@ -1458,22 +1397,11 @@ function allPrayerEntries(){
   ...PRAYERS.devotions.variasHome.map((x,i)=>({key:'varias'+i,title:x.title,sub:'Orações diversas',text:x.text,open:`openDevo('varias${i}')`}))
  ]; return a;
 }
-function categoryOf(p){let t=(p.title+' '+p.sub).toLowerCase();if(/dor|matris|stabat|coroa/.test(t))return 'dores';if(/voca|miss|apost/.test(t))return 'missao';if(/defunt|doent|alegr|visita|refei|necess/.test(t))return 'comunidade';if(/ladain/.test(t))return 'ladainhas';if(/vigília|vigilia|anjo|rainha/.test(t))return 'diarias';return 'marianas'}
 function resultRows(rs){if(!rs.length)return '<div class="empty-state">Nenhum resultado encontrado.</div>';return `<div class="card fade-in" style="padding:6px 16px;">${rs.map(r=>`<button class="saint-row personal-library-row" onclick="${r.action}"><div class="rowtext"><div class="result-kind">${escapeHtml(r.kind)}</div><div class="rowtitle">${escapeHtml(r.title)}</div><div class="rowrank">${escapeHtml(r.sub||'')}</div></div><div class="chev" aria-hidden="true">›</div></button>`).join('')}</div>`}
 function goCalendarToday(){
   const n=new Date(); calDate=new Date(n.getFullYear(),n.getMonth(),1); selectedCalDate=new Date(n.getFullYear(),n.getMonth(),n.getDate()); render();
 }
 function selectCalendarDay(y,m,d){ selectedCalDate=new Date(y,m,d); render(); }
-function liveCalendarSearch(input){
-  const start=input.selectionStart,end=input.selectionEnd;
-  state.search=input.value;
-  state.alpha='';
-  render();
-  requestAnimationFrame(()=>{
-    const next=document.querySelector('input[data-live-search="santoral"]');
-    if(next){next.focus({preventScroll:true});try{next.setSelectionRange(start,end);}catch(e){}}
-  });
-}
 function viewSantoralIndex(showTitle=true){
   const letters=[...new Set(SANTORAL.map(s=>String(s.title||'').replace(/^(SANTO|SANTA|B\.|BEATO|BEATA)\s+/i,'').trim()[0]?.toLocaleUpperCase('pt-BR')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
   const alpha=state.alpha||'';

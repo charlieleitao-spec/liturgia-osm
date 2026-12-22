@@ -289,7 +289,7 @@ assert.ok(calendarView.includes('calendar-santoral-index') && calendarView.inclu
 assert.ok(app.includes('function viewSantoralIndex(showTitle=true)'));
 assert.ok(app.includes('data-live-search="santoral'), 'A busca precisa permanecer no Santoral.');
 assert.ok(app.includes('alpha-index') && app.includes('Santoral</div>'), 'O índice visual do Santoral deve ser mantido.');
-assert.ok(app.includes('function liveCalendarSearch(input)'));
+assert.match(app, /oninput="liveSearchRender\('santoral',this\)"/, 'A busca do Santoral deve usar o manipulador compartilhado.');
 assert.ok(app.includes('function viewSantoral(){if(state.detailId!==null)return viewSaintDetail(state.detailId);return viewCalendario();}'));
 assert.ok(!vidaView.includes('>Santoral</button>'));
 assert.equal((vidaView.match(/class=\"toggle-btn/g) || []).length, 2, 'Vida deve reunir Hoje e Calendário em duas subtelas.');
